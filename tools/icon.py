@@ -1,182 +1,186 @@
 """アプリのアイコンを描く(128×128のドット絵、サイバーパンク調)。使い方: python3 tools/icon.py
-陸地の形は tools/icon-land.txt(作り直すときは node tools/icon-land.cjs > tools/icon-land.txt)。"""
+陸地の形は tools/icon-land.txt(作り直すときは node tools/icon-land.cjs 直径 > tools/icon-land.txt)。
+図案は3つ: A=光の航路(直径92)、B=夜の街からのぼる地球(直径116、採用)、C=照準の画面(直径84)。"""
 import math, os, random
 import numpy as np
 from PIL import Image, ImageFilter
-
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 N = 128
 hx = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float)
-CYAN, CYANL, CYAND = hx('19e3ff'), hx('c8fbff'), hx('0b6fa8')
-MAG, MAGL, MAGD = hx('ff2bd6'), hx('ffd0f6'), hx('8a1391')
-YEL, PUR, INK = hx('ffe94a'), hx('7a3cff'), hx('070414')
-random.seed(7)
-solid = np.zeros((N, N, 3))
-light = np.zeros((N, N, 3))  # 光る部分だけの層。ぼかして重ねると、にじみになる
+CYAN, CYANL, MAG, MAGL, YEL, YELL = map(hx, ('19e3ff', 'c8fbff', 'ff2bd6', 'ffd0f6', 'ffe94a', 'fffbd0'))
 
 
-def dot(x, y, c, glow=0.0):
-    x, y = int(x), int(y)
-    if 0 <= x < N and 0 <= y < N:
-        solid[y, x] = c
-        light[y, x] = c * glow
+def make(kind, land):
+    random.seed(7)
+    solid, light = np.zeros((N, N, 3)), np.zeros((N, N, 3))
 
+    def dot(x, y, c, glow=0.0):
+        x, y = int(x), int(y)
+        if 0 <= x < N and 0 <= y < N:
+            solid[y, x], light[y, x] = c, c * glow
 
-def rect(x, y, w, h, c, glow=0.0):
-    for j in range(h):
-        for i in range(w):
-            dot(x + i, y + j, c, glow)
+    def rect(x, y, w, h, c, glow=0.0):
+        for j in range(h):
+            for i in range(w):
+                dot(x + i, y + j, c, glow)
 
+    def tower(x, w, h, base, win=.42):
+        rect(x, base - h, w, h, hx('0e0628'))
+        rect(x, base - h, w, 1, hx('5a2bb0'), .2)
+        rect(x, base - h, 1, h, hx('2c1466'))
+        for wy in range(base - h + 3, base - 1, 3):
+            for wx in range(x + 2, x + w - 1, 2):
+                if random.random() < win:
+                    dot(wx, wy, random.choice((CYAN, MAG, YEL)) * .9, .4)
 
-def trace(p, c):
-    for (a, b), (d, e) in zip(p, p[1:]):
-        n = max(abs(d - a), abs(e - b))
-        for i in range(n + 1):
-            x, y = round(a + (d - a) * i / n), round(b + (e - b) * i / n)
-            dot(x, y, c, .8)
-            if a != d and b != e:
-                dot(x + 1, y, c, .8)
-    x, y = p[-1]
-    rect(x - 1, y - 1, 4, 4, c, .9)
-    rect(x, y, 2, 2, INK)
-
-
-# ---- 背景: 夜空と、奥へ続く光る格子の床
-HZ = 92
-for y in range(N):
-    for x in range(N):
-        k = round(y / HZ * 7) / 7 if y < HZ else 1
-        solid[y, x] = hx('0a0620') * (1 - k) + hx('2c0c4f') * k if y < HZ else hx('0d0524')
-for i in range(8):
-    y = HZ + round((i / 7) ** 1.9 * 33)
-    rect(0, y, N, 1, hx('8a1f9e') if i else MAG, .28 if i else .7)
-for i in range(-14, 15):
-    for y in range(HZ + 1, N):
-        dot(64 + i * (5 + (y - HZ) * .62), y, hx('6a1a86'), .15)
-# 遠くのビル
-x = 0
-while x < N:
-    w, h = random.choice((5, 6, 7, 9)), random.randint(7, 25) if x < 26 or x > 94 else random.randint(4, 10)
-    rect(x, HZ - h, w, h, hx('120930'))
-    rect(x, HZ - h, w, 1, hx('43208a'))
-    for wy in range(HZ - h + 3, HZ - 1, 3):
-        for wx in range(x + 1, x + w - 1, 2):
-            if random.random() < .42:
-                dot(wx, wy, random.choice((CYAN, MAG, YEL)) * .85, .35)
-    x += w + random.choice((0, 0, 1))
-for _ in range(26):
-    dot(random.randrange(N), random.randrange(58), random.choice((CYANL, MAGL, hx('9a86ff'))) * .7)
-
-GX, GY, GR = 64, 58, 40
-RA, RB, TILT = 61, 16, math.radians(-19)
-
-
-def ring(front):
+    D = len(land[len(land) // 2])
+    GR = D / 2
+    GX, GY, HZ = {'A': (64, 62, 100), 'B': (64, 74, 104), 'C': (64, 64, 128)}[kind]
     for y in range(N):
-        for x in range(N):
-            dx, dy = x + .5 - GX, y + .5 - GY - 3
-            u, v = dx * math.cos(TILT) + dy * math.sin(TILT), -dx * math.sin(TILT) + dy * math.cos(TILT)
-            if (v > 0) != front:
+        k = round(min(1, y / HZ) * 8) / 8
+        solid[y] = hx('090520') * (1 - k) + hx('34105c' if kind != 'C' else '1b0a3c') * k
+    for _ in range(34):
+        dot(random.randrange(N), random.randrange(70), random.choice((CYANL, MAGL, hx('9a86ff'))) * .75)
+    if kind == 'A':
+        rect(0, HZ, N, N - HZ, hx('0d0524'))
+        for i in range(-14, 15):
+            for y in range(HZ, N):
+                dot(64 + i * (6 + (y - HZ) * .7), y, hx('6a1a86'), .15)
+        for i in range(7):
+            rect(0, HZ + round((i / 6) ** 1.9 * 25), N, 1, hx('8a1f9e') if i else MAG, .28 if i else .7)
+        x = 0
+        while x < N:
+            w = random.choice((6, 7, 9))
+            tower(x, w, random.randint(9, 30) if x < 22 or x > 98 else 5, HZ)
+            x += w
+
+    at = lambda x, y: land[y][x] if 0 <= y < len(land) and 0 <= x < len(land[y]) else ' '
+    la0, lo0 = math.radians(16), 122
+    ox, oy = GX - GR, GY - GR
+
+    def geo(x, y):
+        a, b = (x + .5 - GR) / GR, -(y + .5 - GR) / GR
+        c = math.sqrt(max(0, 1 - a * a - b * b))
+        la = math.asin(max(-1, min(1, b * math.cos(la0) + c * math.sin(la0))))
+        return math.degrees(la), lo0 + math.degrees(math.atan2(a, c * math.cos(la0) - b * math.sin(la0)))
+
+    def scr(la, lo):
+        la, d = math.radians(la), math.radians(lo - lo0)
+        return (GX + GR * math.cos(la) * math.sin(d), GY - GR * (math.cos(la0) * math.sin(la) - math.sin(la0) * math.cos(la) * math.cos(d)))
+
+    slip = {int(D * f) + i: s for f, s, n in ((.2, 4, 3), (.6, -5, 2), (.78, 4, 2)) for i in range(n)}
+    for y in range(-3, D + 4):
+        sh = slip.get(y, 0)
+        for x in range(-3, D + 4):
+            d = math.hypot(x + .5 - GR, y + .5 - GR)
+            X, Y = ox + x + sh, oy + y
+            if d > GR + 2.2:
                 continue
-            r = math.hypot(u / RA, v / RB)
-            if r <= 1 and math.hypot(u / (RA - 7), v / (RB - 4.6)) >= 1:
-                a = math.degrees(math.atan2(v / RB, u / RA)) % 360
-                core = abs(math.hypot(u / (RA - 3.4), v / (RB - 2.3)) - 1) < .04
-                gap = int(a / 6) % 10 == 0
-                dot(x, y, MAGD if gap else MAGL if core else MAG, .15 if gap else .75)
-
-
-# ---- 下へ伸びる回路
-trace([(40, 90), (40, 100), (31, 109), (31, 117)], CYAN)
-trace([(52, 94), (52, 111)], MAG)
-trace([(64, 96), (64, 118)], YEL)
-trace([(76, 94), (76, 111)], MAG)
-trace([(88, 90), (88, 100), (97, 109), (97, 117)], CYAN)
-ring(False)
-
-# ---- ホログラムの地球
-land = open(os.path.join(ROOT, 'tools', 'icon-land.txt')).read().split('\n')
-at = lambda x, y: land[y][x] if 0 <= y < len(land) and 0 <= x < len(land[y]) else ' '
-isl = lambda x, y: at(x, y) in '#ji'
-la0, lo0 = math.radians(16), 122
-
-
-def geo(x, y):
-    a, b = (x + .5 - 40) / 40, -(y + .5 - 40) / 40
-    c = math.sqrt(max(0, 1 - a * a - b * b))
-    la = math.asin(max(-1, min(1, b * math.cos(la0) + c * math.sin(la0))))
-    return math.degrees(la), lo0 + math.degrees(math.atan2(a, c * math.cos(la0) - b * math.sin(la0)))
-
-
-for y in range(-3, 84):
-    # ところどころ横にずれた、映像の乱れ
-    sh = {17: 4, 18: 4, 19: 4, 47: -5, 48: -5, 61: 3, 62: 3}.get(y, 0)
-    for x in range(-3, 84):
-        d = math.hypot(x + .5 - 40, y + .5 - 40)
-        X, Y = GX - 40 + x + sh, GY - 40 + y
-        if d > 42.2:
-            continue
-        side = (x - 40) / 40
-        if d > 39.6:
-            c = CYAN * (1 - max(0, side)) + MAG * max(0, side) if side > -.1 else CYAN
-            dot(X, Y, c, .8)
-            continue
-        la, lo = geo(x, y)
-        lb, _ = geo(x, y + 1)
-        _, lr = geo(x + 1, y)
-        grid = math.floor(la / 20) != math.floor(lb / 20) or math.floor(lo / 20) != math.floor(lr / 20)
-        t = at(x, y)
-        if t in '#ji' and t != ' ':
-            edge = not all(isl(x + i, y + j) or at(x + i, y + j) == ' ' for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if t == 'j':
-                c, gl = MAG, 1.0
-            elif edge:
-                c, gl = CYANL if x < 44 else CYAN, .5
+            side = max(0, min(1, (x - GR) / GR * .6 + (y - GR) / GR * .5 + .35))
+            if d > GR - .4:
+                dot(X, Y, CYAN * (1 - side) + MAG * side, .9)
+                continue
+            la, lo = geo(x, y)
+            grid = math.floor(la / 20) != math.floor(geo(x, y + 1)[0] / 20) or math.floor(lo / 20) != math.floor(geo(x + 1, y)[1] / 20)
+            t = at(x, y)
+            if t in '#ji':
+                edge = any(at(x + i, y + j) == '.' for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                tint = lambda a, b: hx(a) * (1 - side) + hx(b) * side
+                if t == 'j':
+                    c, g = MAG if kind != 'A' else YEL, 1
+                elif edge:
+                    c, g = tint('b8f8ff', 'ff8af0'), .5
+                else:
+                    c, g = tint('12a3d6', 'a336d8') if y % 2 else tint('0c7fb8', '7a24ad'), .12
+                    if random.random() < .075:
+                        c, g = YEL, .8
+                dot(X, Y, c, g)
             else:
-                c, gl = (hx('12a3d6') if y % 2 else hx('0c7fb8')), .12
-                if random.random() < .075:
-                    c, gl = YEL, .8
-            dot(X, Y, c, gl)
-        else:
-            dot(X, Y, hx('17508c') if grid else hx('081a40') if d < 33 else hx('0a1230'), .1 if grid else 0)
-ring(True)
+                dot(X, Y, hx('17508c') if grid else hx('081a40') if d < GR * .82 else hx('0c1238'), .1 if grid else 0)
 
-# ---- 日本から立ちのぼる光の柱と、照準
-jp = [(i, j) for j, r in enumerate(land) for i, ch in enumerate(r) if ch == 'j']
-jx, jy = GX - 40 + round(sum(p[0] for p in jp) / len(jp)), GY - 40 + round(sum(p[1] for p in jp) / len(jp))
-for y in range(6, jy - 1):
-    dot(jx, y, MAGL, 1)
-    if y > 13:
-        dot(jx + 1, y, MAG, .8)
-rect(jx - 2, 5, 6, 2, MAG, 1)
-rect(jx - 1, 3, 4, 6, MAG, 1)
-rect(jx, 4, 2, 4, MAGL, 1)
-for sx in (-1, 1):
-    for sy in (-1, 1):
-        for i in range(4):
-            dot(jx + sx * 8, jy + sy * (8 - i), YEL, .7)
-            dot(jx + sx * (8 - i), jy + sy * 8, YEL, .7)
-# ---- 四隅のかぎ括弧
-for sx, ex in ((6, 1), (121, -1)):
-    for i in range(11):
-        dot(sx + ex * i, 6, CYAN, .5)
-        dot(sx, 6 + i, CYAN, .5)
+    jx, jy = scr(36.5, 138.5)
+    if kind == 'A':
+        def arc(p, q, lift, c, cl):
+            mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+            dx, dy = q[0] - p[0], q[1] - p[1]
+            L = math.hypot(dx, dy)
+            cx, cy = mx + dy / L * lift, my - dx / L * lift
+            n = 160
+            for i in range(n + 1):
+                t = i / n
+                x = (1 - t) ** 2 * p[0] + 2 * t * (1 - t) * cx + t * t * q[0]
+                y = (1 - t) ** 2 * p[1] + 2 * t * (1 - t) * cy + t * t * q[1]
+                dot(x, y, cl if t > .72 else c, 1)
+                dot(x, y + 1, c * .8, .7)
+            rect(q[0] - 1, q[1] - 1, 4, 4, c, 1)
+            rect(q[0], q[1], 2, 2, cl, 1)
+        J = (jx, jy)
+        arc(J, scr(28.6, 77.2), -26, MAG, MAGL)
+        arc(J, scr(1.3, 103.8), -13, CYAN, CYANL)
+        arc(J, scr(-33.8, 151.2), 17, MAG, MAGL)
+        arc(J, (121, 22), 16, YEL, YELL)
+        arc(J, (6, 24), -30, YEL, YELL)
+        rect(jx - 3, jy - 1, 7, 3, YEL, 1); rect(jx - 1, jy - 3, 3, 7, YEL, 1); rect(jx - 1, jy - 1, 3, 3, YELL, 1)
+    if kind == 'B':
+        # 日本は細いので、ひとまわり太らせて白い芯を入れる
+        J = [(i, j) for j, r in enumerate(land) for i, ch in enumerate(r) if ch == 'j']
+        for i, j in J:
+            for p, q in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if at(i + p, j + q) == '.':
+                    dot(ox + i + p, oy + j + q, MAG, 1)
+        for i, j in J:
+            dot(ox + i, oy + j, MAGL, 1)
+        # 地球の下のほうを、夕日のような横じまで切る
+        for i, y in enumerate(range(76, 112, 6)):
+            for yy in range(y, y + 1 + i // 2):
+                for x in range(N):
+                    if light[yy, x].sum() or math.hypot(x + .5 - GX, yy + .5 - GY) < GR + 2:
+                        solid[yy, x], light[yy, x] = hx('2a0d50'), 0
+        back = [(0, 9, 34), (9, 7, 22), (16, 9, 42), (25, 8, 27), (33, 8, 16), (41, 7, 24), (48, 9, 13), (57, 8, 20), (65, 9, 11), (74, 7, 23), (81, 9, 17), (90, 8, 30), (98, 9, 45), (107, 8, 25), (115, 13, 37)]
+        for x, w, h in back:
+            tower(x, w, h, 128, .5)
+        for x, top in ((20, 86), (102, 83)):
+            for y in range(top - 9, top):
+                dot(x, y, hx('7a3cff'))
+            rect(x - 1, top - 10, 3, 2, MAG, 1)
+        rect(18, 98, 5, 13, MAG, .8); rect(19, 99, 3, 11, hx('4a0a55'))
+        for y in (100, 103, 106):
+            rect(19, y, 3, 2, MAGL, .7)
+        rect(100, 97, 5, 15, CYAN, .8); rect(101, 98, 3, 13, hx('06354a'))
+        for y in (100, 104, 108):
+            rect(101, y, 3, 2, CYANL, .7)
+    if kind == 'C':
+        for y in range(N):
+            for x in range(N):
+                r, a = math.hypot(x + .5 - 64, y + .5 - 64), math.degrees(math.atan2(y + .5 - 64, x + .5 - 64)) % 360
+                if 48 <= r < 51 and (20 < a < 100 or 140 < a < 215 or 255 < a < 340):
+                    dot(x, y, MAG, .8)
+                elif 54 <= r < 57 and a % 6 < 3:
+                    dot(x, y, CYAN * .75, .3)
+                elif 53 <= r < 60 and min(a % 90, 90 - a % 90) < 2:
+                    dot(x, y, YEL, .9)
+        for i in range(-60, 61):
+            if abs(i) > 13:
+                if abs(jx + i - 64) < 41: dot(jx + i, jy, YEL * .9, .5)
+                if abs(jy + i - 64) < 41: dot(jx, jy + i, YEL * .9, .5)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                for i in range(6):
+                    for w in (0, 1):
+                        dot(jx + sx * (12 - w), jy + sy * (12 - i), YELL, 1)
+                        dot(jx + sx * (12 - i), jy + sy * (12 - w), YELL, 1)
+    blur = lambda r: np.asarray(Image.fromarray(np.clip(light, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)), float)
+    glow = np.round((blur(1.3) * .55 + blur(5) * .75) / 12) * 12
+    return Image.fromarray(np.clip(solid + glow * (1 - solid / 255 * .75), 0, 255).astype('uint8'))
 
-# ---- にじみを重ねて仕上げる(段階を粗くしてドット絵らしさを残す)
-blur = lambda r: np.asarray(Image.fromarray(np.clip(light, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)), float)
-glow = np.round((blur(1.3) * .55 + blur(5) * .75) / 12) * 12
-img = Image.fromarray(np.clip(solid + glow * (1 - solid / 255 * .75), 0, 255).astype('uint8'))
 
-# ---- 書き出し
-big = img.resize((1024, 1024), Image.NEAREST)
-os.makedirs(os.path.join(ROOT, 'icons'), exist_ok=True)
-save = lambda im, n: im.save(os.path.join(ROOT, 'icons', n), optimize=True)
-save(img.resize((512, 512), Image.NEAREST), 'icon-512.png')
-save(big.resize((192, 192), Image.BOX), 'icon-192.png')
-save(big.resize((180, 180), Image.BOX), 'icon-180.png')
-# 丸く切り抜かれても欠けないように、少し縮めて、端の色を外へ延ばした版
-a = np.asarray(img)
-wide = np.pad(a, ((14, 14), (14, 14), (0, 0)), mode='edge')
-save(Image.fromarray(wide).resize((512, 512), Image.LANCZOS), 'icon-maskable-512.png')
-# ブラウザのタブ用は、地球に寄せる
-save(img.crop((10, 4, 118, 112)).resize((64, 64), Image.LANCZOS), 'favicon-64.png')
+if __name__ == '__main__':
+    ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+    img = make('B', open(os.path.join(ROOT, 'tools', 'icon-land.txt')).read().split('\n'))
+    big = img.resize((1024, 1024), Image.NEAREST)
+    os.makedirs(os.path.join(ROOT, 'icons'), exist_ok=True)
+    save = lambda im, n: im.save(os.path.join(ROOT, 'icons', n), optimize=True)
+    save(img.resize((512, 512), Image.NEAREST), 'icon-512.png')
+    save(big.resize((192, 192), Image.BOX), 'icon-192.png')
+    save(big.resize((180, 180), Image.BOX), 'icon-180.png')
+    save(img.resize((512, 512), Image.NEAREST), 'icon-maskable-512.png')  # 端まで絵があるので、丸く切り抜かれてもそのまま使える
+    save(img.crop((4, 8, 124, 128)).resize((64, 64), Image.LANCZOS), 'favicon-64.png')
