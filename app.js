@@ -54,7 +54,7 @@
     : globeP.rotate([-lon, -lat]).scale(R).translate([offX, offY]);
 
   const rmin = () => {
-    const w = wide.matches ? W - 380 : W;
+    const w = W - panel();
     return flat
       ? Math.max(w / (2 * Math.PI), 50)
       : Math.max(Math.min(w, H - viewBottom('peek')) * 0.42, 40);
@@ -64,6 +64,8 @@
   const inView = p => p && p[0] > -20 && p[0] < W + 20 && p[1] > -20 && p[1] < H + 20;
 
   // ---- 画面とシート
+  let PW = 380; // パソコンで左に出る情報の欄の幅(style.css の --pw)
+  const panel = () => wide.matches ? PW : 0;
   const navH = () => $('nav').offsetHeight;
   let fitH = 0, topH = 0;
 
@@ -89,7 +91,7 @@
     markDirty();
   }
   const target = () => wide.matches
-    ? [380 + (W - 380) / 2, (H + topH) / 2]
+    ? [panel() + (W - panel()) / 2, (H + topH) / 2]
     : snap === 'fit'
       ? [W / 2, (H + topH - viewBottom(snap)) / 2]
       : [W / 2, (H - Math.min(viewBottom(snap), H * 0.52)) / 2 + (snap === 'peek' ? 12 : 14)];
@@ -99,6 +101,7 @@
     const dpr = Math.min(devicePixelRatio || 1, 2);
     W = r.width;
     H = r.height;
+    if (wide.matches) PW = $('sheet').offsetWidth;
     for (const c of [base, over]) {
       c.width = Math.round(W * dpr);
       c.height = Math.round(H * dpr);
@@ -382,7 +385,7 @@
     g.strokeStyle = '#fff';
     g.lineWidth = 1.5;
     g.stroke();
-    if (cap !== 2) cityHits.push({ x: p[0] + 14, y: p[1], r: 22, go: () => open('city', cid(c)) });
+    if (cap !== 2) cityHits.push({ name: c[0], x: p[0] + 14, y: p[1], r: 22, go: () => open('city', cid(c)) });
     return true;
   }
 
@@ -535,7 +538,7 @@
         o.strokeStyle = '#fff';
         o.lineWidth = 2;
         o.stroke();
-        siteHits.push({ x: p[0], y: p[1], r: 14, go: () => open('site', i.id) });
+        siteHits.push({ name: i.name, x: p[0], y: p[1], r: 14, go: () => open('site', i.id) });
       }
       over2.length = 0;
 
@@ -567,7 +570,7 @@
           o.fillText(i.name[0], px, y);
         }
         o.restore();
-        siteHits.push({ x: px, y, r: r + 6, go: () => open('site', i.id) });
+        siteHits.push({ name: i.name, x: px, y, r: r + 6, go: () => open('site', i.id) });
         if (on || (R > 1500 && !pick)) {
           text(o, i.name, px, py + 12, { size: on ? 16 : 13, weight: 900, color: colors.lab, halo: '#fff', force: on });
         }
@@ -822,24 +825,86 @@
     zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
   }, { passive: false });
 
-  over.addEventListener('keydown', e => {
-    const k = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[e.key];
-    if (k) { pan(...k); e.preventDefault(); }
-    else if (e.key === '+' || e.key === ';') zoomAt(1.4);
-    else if (e.key === '-') zoomAt(1 / 1.4);
-    else return;
+  function mapKey(key) {
+    const k = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] }[key];
     fly = null;
+    if (k) pan(...k);
+    else if (key === '+' || key === ';' || key === '=') zoomAt(1.4);
+    else if (key === '-') zoomAt(1 / 1.4);
+    else return false;
+    hoverOff();
     moving = performance.now() + 160;
     schedule();
+    return true;
+  }
+  const helpBox = $('keys');
+  const goBack = () => {
+    if (S) return quit();
+    if (!sel) return false;
+    $('back').click();
+    return true;
+  };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !data.ready || helpBox.open) return;
+    const el = document.activeElement, q = $('q'), key = e.key;
+    const done = () => { e.preventDefault(); document.body.classList.add('kbd'); };
+    if (el === q) {
+      if (key === 'Escape') { q.value = ''; q.blur(); list(); done(); }
+      else if (key === 'ArrowDown') { $('body').querySelector('.row')?.focus(); done(); }
+      return;
+    }
+    if (key === '?') { helpBox.showModal(); return done(); }
+    if (key === '/') {
+      if (S) return;
+      if (sel || mode === 'today' || mode === 'memo') setMode(mode === 'today' || mode === 'memo' ? 'country' : mode);
+      q.focus();
+      q.select();
+      return done();
+    }
+    if (key === 'Escape') { if (goBack() !== false) done(); return; }
+    // 一覧の行を上下で選ぶ
+    if (el && el.classList.contains('row') && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      const rows = [...$('body').querySelectorAll('.row')], n = rows[rows.indexOf(el) + (key === 'ArrowDown' ? 1 : -1)];
+      if (n) n.focus();
+      else if (key === 'ArrowUp' && !$('find').hidden) q.focus();
+      return done();
+    }
+    const onButton = el && el !== over && el.closest('button, a');
+    if (S) {
+      const btn = a => $('body').querySelector(`[data-a="${a}"]`);
+      if (S.check && (key === 'ArrowRight' || key === 'ArrowLeft')) {
+        const n = S.ids.length, at = S.ids.indexOf(S.cur);
+        checkPick(S.ids[key === 'ArrowRight' ? (at + 1) % n : at < 0 ? n - 1 : (at - 1 + n) % n]);
+        return done();
+      }
+      if (!S.check && !S.done && !S.ans) {
+        if (S.w !== 'tap' && /^[1-8]$/.test(key) && S.opt[key - 1]) { answer(S.opt[key - 1]); return done(); }
+        if (key === '0') { answer(null); return done(); }
+      }
+      if (key === 'Enter' && !onButton) {
+        const b = btn('next') || btn('again') || $('body').querySelector('.go[data-a="quit"]');
+        if (b) { b.click(); return done(); }
+      }
+    } else if (/^[1-6]$/.test(key)) {
+      if (MODES[key - 1][0] !== mode || sel) setMode(MODES[key - 1][0]);
+      return done();
+    } else if (mode === 'memo' && key === 'Enter' && !onButton) {
+      act.go();
+      return done();
+    }
+    if ((!onButton || el === over || !/^Arrow/.test(key)) && mapKey(key)) done();
   });
+  addEventListener('pointerdown', () => document.body.classList.remove('kbd'), true);
+  $('help').onclick = () => helpBox.showModal();
+  helpBox.onclick = e => { if (e.target === helpBox || e.target.closest('button')) helpBox.close(); };
 
   function find(list, a) {
     for (const p of visible(list)) if (d3.geoContains(p.g, a)) return p;
     return null;
   }
 
-  function tap(x, y) {
-    if (mode === 'memo') return memoTap(x, y);
+  // その場所にあるもの(名前と、開く動作)。なければ null
+  function hitAt(x, y) {
     if (mode === 'current') {
       let best = null, bd = 28;
       for (const c of data.currents) {
@@ -854,25 +919,24 @@
           }
         }
       }
-      if (best) return open('current', best.id);
-      return setSnap('peek');
+      return best && { name: best.name, go: () => open('current', best.id) };
     }
 
     const allHits = mode === 'site' ? siteHits : cityHits;
     const h = allHits
       .filter(item => Math.hypot(item.x - x, item.y - y) < item.r)
       .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    if (h) return h.go();
-    if (mode === 'site') return setSnap('peek');
+    if (h) return h;
+    if (mode === 'site') return null;
 
     const a = proj().invert([x, y]);
-    if (!a || !Number.isFinite(a[0]) || (!flat && Math.hypot(x - offX, y - offY) > R)) return setSnap('peek');
+    if (!a || !Number.isFinite(a[0]) || (!flat && Math.hypot(x - offX, y - offY) > R)) return null;
     if (mode === 'japan') {
       const p = find(data.jp, a);
-      if (p) return open('pref', p.p.id);
+      if (p) return { name: p.p.name, go: () => open('pref', p.p.id) };
     }
     const p = find(data.world, a);
-    if (p) return open('country', p.p.id);
+    if (p) return { name: p.p.name, go: () => open('country', p.p.id) };
 
     const P = proj();
     const nearName = data.names
@@ -880,9 +944,59 @@
       .filter(c => c[1])
       .map(c => [c[0], Math.hypot(c[1][0] - x, c[1][1] - y)])
       .sort((a, b) => a[1] - b[1])[0];
-    if (nearName && nearName[1] < 26) return open('country', nearName[0].id);
-    setSnap('peek');
+    if (nearName && nearName[1] < 26) return { name: nearName[0].name, go: () => open('country', nearName[0].id) };
+    return null;
   }
+
+  function tap(x, y) {
+    if (mode === 'memo') return memoTap(x, y);
+    const h = hitAt(x, y);
+    if (h) h.go();
+    else setSnap('peek');
+  }
+
+  // ---- マウス: 指した場所の名前を出す
+  const tipEl = $('tipbox');
+  let hoverAt = 0, hoverTimer = 0;
+  function hoverOff() {
+    clearTimeout(hoverTimer);
+    hoverTimer = 0;
+    tipEl.hidden = true;
+    over.classList.remove('hit');
+  }
+  function hover(x, y) {
+    hoverTimer = 0;
+    hoverAt = performance.now();
+    if (!data.ready || ptr.size || fly) return hoverOff();
+    let name = '', hit = false;
+    if (mode === 'memo') {
+      const id = S ? countryAt(x, y) : (() => {
+        const a = proj().invert([x, y]);
+        const p = a && Number.isFinite(a[0]) && find(data.world, a);
+        return p && p.p.id;
+      })();
+      if (!S) { const rg = id && regOf(id); hit = !!rg; name = rg ? rg.name : ''; }
+      else if (S.check) { hit = !!id && S.ids.includes(id); name = hit ? data.byId[id].name : ''; }
+      else hit = !!id && S.w === 'tap' && !S.done && !S.ans; // 出題中は答えになるので名前を出さない
+    } else {
+      const h = hitAt(x, y);
+      if (h) { hit = true; name = h.name; }
+    }
+    over.classList.toggle('hit', hit);
+    tipEl.hidden = !name;
+    if (!name) return;
+    tipEl.textContent = name;
+    const w = tipEl.offsetWidth;
+    tipEl.style.transform = `translate(${clamp(x + 14, panel() + 6, W - w - 6)}px, ${y > H - 60 ? y - 42 : y + 18}px)`;
+  }
+  over.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(hoverTimer);
+    if (e.buttons) return hoverOff();
+    const x = e.clientX, y = e.clientY;
+    hoverTimer = setTimeout(() => hover(x, y), Math.max(0, 45 - (performance.now() - hoverAt)));
+  });
+  for (const n of ['pointerleave', 'pointerdown', 'wheel']) over.addEventListener(n, hoverOff, { passive: true });
 
   // ---- シートドラッグ（グローバルリスナーは1回のみ登録）
   {
@@ -1318,7 +1432,7 @@
   let pickR = 0;
 
   const boxView = b => {
-    const w = wide.matches ? W - 380 : W;
+    const w = W - panel();
     const h = Math.max(40, H - viewBottom(snap) - topH - 10);
     const a = mercY(b[1] * D), c = mercY(b[3] * D);
     return [
@@ -1417,7 +1531,8 @@
 
   function paintCheck() {
     const pg = [];
-    for (let i = 0; i < S.ids.length; i += 8) pg.push(S.ids.slice(i, i + 8));
+    const per = wide.matches ? S.ids.length : 8;
+    for (let i = 0; i < S.ids.length; i += per) pg.push(S.ids.slice(i, i + per));
     head('国旗か、地図の国をタップ', '場所と首都が出ます', '&nbsp;');
     $('body').innerHTML = `<div class="quizbox">
       <p class="cap">数字は正解率です</p>
@@ -1425,7 +1540,7 @@
         const r = rate(id);
         return tile(id, `<small class="${r == null ? '' : r >= 80 ? 'hi' : 'lo'}">${r == null ? 'まだ' : r + '%'}</small>`);
       }).join('')}</div>`).join('')}</div>
-      <div class="pager">
+      <div class="pager"${pg.length > 1 ? '' : ' hidden'}>
         <button type="button" data-pg="-1" aria-label="前のページ"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
         <span>${pg.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</span>
         <button type="button" data-pg="1" aria-label="次のページ"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
@@ -1450,7 +1565,8 @@
     head(`<span>答え</span><b>${E(c.name)}</b>`, `<span>首都</span>${E(c.capital)}`, E(feat(c, 6)) || '&nbsp;');
     $('body').querySelectorAll('.tile').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.pick === id)));
     P.classList.add('dim');
-    P.scrollTo({ left: Math.floor(S.ids.indexOf(id) / 8) * P.clientWidth, behavior: calm ? 'auto' : 'smooth' });
+    if (wide.matches) P.querySelector(`[data-pick="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+    else P.scrollTo({ left: Math.floor(S.ids.indexOf(id) / 8) * P.clientWidth, behavior: calm ? 'auto' : 'smooth' });
     topH = $('ans').offsetHeight;
     flyCountry(id);
     markDirty();
@@ -1494,7 +1610,7 @@
     $('body').innerHTML = `<div class="quizbox">
       ${w === 'tap'
         ? `<div class="one">${flag(c, 'big')}${f}</div>`
-        : `<div class="tiles${a ? ' dim' : ''}">${S.opt.map(i => tile(
+        : `<div class="tiles pick${a ? ' dim' : ''}">${S.opt.map(i => tile(
             i,
             w === 'flag' && !a ? '' : `<small>${E(data.byId[i].name).replace(/・/g, '・<wbr>')}</small>`,
             a ? `disabled ${i === id ? 'aria-pressed="true"' : ''}` : ''
@@ -1712,7 +1828,7 @@
   }
 
   function fit(rad) {
-    const w = wide.matches ? W - 380 : W;
+    const w = W - panel();
     const h = Math.max(80, H - viewBottom('half'));
     return Math.min(w, h) * 0.42 / Math.sin(clamp(rad, 0.004, 1.3));
   }
@@ -1755,6 +1871,7 @@
 
   function nav() {
     $('nav').innerHTML = MODES.map(([k, n]) => `<button type="button" data-m="${k}" aria-current="${k === mode}">${svg(k)}${n}</button>`).join('');
+    hoverOff();
     const f = mode === 'memo' || st.flat;
     $('shape').hidden = mode === 'memo';
     if (f !== flat) {
@@ -1786,7 +1903,7 @@
       flyWorld();
     } else {
       setSnap('peek');
-      if (m === 'japan') flyTo(137.2, 37.4, Math.min(W - (wide.matches ? 380 : 0), 700) * 2.65);
+      if (m === 'japan') flyTo(137.2, 37.4, Math.min(W - panel(), 700) * 2.65);
       else if (R > 900 || m === 'current') flyTo(m === 'current' ? 150 : lon, m === 'current' ? 25 : clamp(lat, -40, 50), rmin() * 1.05);
     }
     markDirty();
@@ -2014,6 +2131,7 @@
   new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', readColors);
   addEventListener('resize', resize);
+  wide.addEventListener('change', () => { if (S && S.check) paintCheck(); });
   for (const n of ['resize', 'scroll']) window.visualViewport?.addEventListener(n, () => { if (snap !== 'fit') setSnap(snap); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) { last = 0; schedule(); }

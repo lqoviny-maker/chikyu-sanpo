@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main id="map" aria-label="地図">
@@ -28,6 +28,7 @@
 </main>
 <h1 id="brand">ちきゅうさんぽ</h1>
 <div id="tools">
+  <button id="help" type="button" aria-label="キーボードの使い方" title="キーボードの使い方">?</button>
   <button id="shape" type="button"></button>
   <button id="zin" type="button" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button id="zout" type="button" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -48,9 +49,28 @@
   </div>
   <nav id="nav" aria-label="地図の種類"></nav>
 </section>
+<div id="tipbox" aria-hidden="true" hidden></div>
+<dialog id="keys" aria-labelledby="keysTitle">
+  <h2 id="keysTitle">キーボードの使い方</h2>
+  <dl>
+    <dt><kbd>1</kbd>〜<kbd>6</kbd></dt><dd>下のメニューを切り替える</dd>
+    <dt><kbd>/</kbd></dt><dd>さがす(<kbd>↓</kbd>で結果へ、<kbd>Enter</kbd>で開く)</dd>
+    <dt><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dt><dd>地図を動かす</dd>
+    <dt><kbd>+</kbd><kbd>-</kbd></dt><dd>拡大と縮小(マウスのホイールでも)</dd>
+    <dt><kbd>Esc</kbd></dt><dd>もどる</dd>
+  </dl>
+  <h3>暗記のとき</h3>
+  <dl>
+    <dt><kbd>Enter</kbd></dt><dd>はじめる、つぎへ</dd>
+    <dt><kbd>1</kbd>〜<kbd>8</kbd></dt><dd>国旗をえらぶ</dd>
+    <dt><kbd>0</kbd></dt><dd>わからない</dd>
+    <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>「確認」で前の国、次の国</dd>
+  </dl>
+  <button type="button" class="go">とじる</button>
+</dialog>
 <script src="vendor/d3-array.min.js"></script>
 <script src="vendor/d3-geo.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
