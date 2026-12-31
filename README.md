@@ -2,6 +2,8 @@
 
 世界と日本の地理を片手で学べる地図アプリ(ビルド不要の静的サイト)。
 
+**遊ぶ: https://lqoviny-maker.github.io/chikyu-sanpo/**
+
 - 動かす: このフォルダで `python3 -m http.server 8000` → http://localhost:8000/
 - 文章を直す: `src-data/*.txt`(`|` 区切り)を編集 → `node tools/build.cjs <生データ> <node_modules>` で `data/*.json` を作り直す
   - 生データ: Natural Earth の GeoJSON(ne_10m_admin_0_countries_jpn、ne_10m_populated_places、ne_50m_rivers_lake_centerlines、ne_50m_lakes、ne_50m_geography_marine_polys、ne_50m_geography_regions_polys)と dataofjapan/land の japan.geojson(japan.json として保存)
