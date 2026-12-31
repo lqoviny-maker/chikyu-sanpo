@@ -1,159 +1,171 @@
-"""アプリのアイコンを描く(128×128のドット絵)。使い方: python3 tools/icon.py
+"""アプリのアイコンを描く(128×128のドット絵、サイバーパンク調)。使い方: python3 tools/icon.py
 陸地の形は tools/icon-land.txt(作り直すときは node tools/icon-land.cjs > tools/icon-land.txt)。"""
-import math, os
-from PIL import Image
+import math, os, random
+import numpy as np
+from PIL import Image, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 N = 128
-C = dict(bg='#faf5e9', ink='#2b2657', white='#ffffff', pink='#ff3d8b', pinkL='#ff9cc4', pinkD='#d1206b',
-         cyan='#35c3f3', cyanL='#a8ecff', cyanD='#1690c8', yel='#ffce3a', yelL='#fff0a0', yelD='#e08e1b',
-         pur='#8b5cf0', purL='#c3a8ff', purD='#5d34b8', grn='#4fd070', grnL='#a6f0b0', grnD='#259a4c',
-         sea='#2fb4ea', seaL='#6fd8fb', seaD='#1c86c9', seaDD='#1a66a8', ice='#f2fbff', shadow='#c9c6dd')
-C = {k: tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) for k, v in C.items()}
-img = Image.new('RGB', (N, N), C['bg'])
-px = img.load()
+hx = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float)
+CYAN, CYANL, CYAND = hx('19e3ff'), hx('c8fbff'), hx('0b6fa8')
+MAG, MAGL, MAGD = hx('ff2bd6'), hx('ffd0f6'), hx('8a1391')
+YEL, PUR, INK = hx('ffe94a'), hx('7a3cff'), hx('070414')
+random.seed(7)
+solid = np.zeros((N, N, 3))
+light = np.zeros((N, N, 3))  # 光る部分だけの層。ぼかして重ねると、にじみになる
 
 
-def dot(x, y, c):
+def dot(x, y, c, glow=0.0):
+    x, y = int(x), int(y)
     if 0 <= x < N and 0 <= y < N:
-        px[int(x), int(y)] = C[c]
+        solid[y, x] = c
+        light[y, x] = c * glow
 
 
-def rect(x, y, w, h, c):
+def rect(x, y, w, h, c, glow=0.0):
     for j in range(h):
         for i in range(w):
-            dot(x + i, y + j, c)
+            dot(x + i, y + j, c, glow)
 
 
-def art(x, y, rows, key):
-    for j, r in enumerate(rows):
-        for i, ch in enumerate(r):
-            if ch in key:
-                dot(x + i, y + j, key[ch])
-
-
-def ball(cx, cy, r, c):
-    for y in range(int(cy - r - 1), int(cy + r + 2)):
-        for x in range(int(cx - r - 1), int(cx + r + 2)):
-            d = math.hypot(x + .5 - cx, y + .5 - cy)
-            if d <= r:
-                l = math.hypot(x + .5 - (cx - r * .3), y + .5 - (cy - r * .3))
-                dot(x, y, c + 'D' if l > r * .92 else c)
-    k = max(1, round(r * .3))
-    rect(int(cx - r * .5), int(cy - r * .55), k, k, c + 'L')
-
-
-def trace(points, c):
-    """折れ線の回路と、先の四角"""
-    for (a, b), (d, e) in zip(points, points[1:]):
+def trace(p, c):
+    for (a, b), (d, e) in zip(p, p[1:]):
         n = max(abs(d - a), abs(e - b))
         for i in range(n + 1):
             x, y = round(a + (d - a) * i / n), round(b + (e - b) * i / n)
-            dot(x, y, c)
+            dot(x, y, c, .8)
             if a != d and b != e:
-                dot(x + 1, y, c)
-    x, y = points[-1]
-    rect(x - 1, y, 4, 4, c)
-    rect(x, y + 1, 2, 2, 'white')
+                dot(x + 1, y, c, .8)
+    x, y = p[-1]
+    rect(x - 1, y - 1, 4, 4, c, .9)
+    rect(x, y, 2, 2, INK)
 
 
-GX, GY, GR = 64, 57, 36
-RY, RA, RB, TILT = 63, 59, 17, math.radians(-17)
+# ---- 背景: 夜空と、奥へ続く光る格子の床
+HZ = 92
+for y in range(N):
+    for x in range(N):
+        k = round(y / HZ * 7) / 7 if y < HZ else 1
+        solid[y, x] = hx('0a0620') * (1 - k) + hx('2c0c4f') * k if y < HZ else hx('0d0524')
+for i in range(8):
+    y = HZ + round((i / 7) ** 1.9 * 33)
+    rect(0, y, N, 1, hx('8a1f9e') if i else MAG, .28 if i else .7)
+for i in range(-14, 15):
+    for y in range(HZ + 1, N):
+        dot(64 + i * (5 + (y - HZ) * .62), y, hx('6a1a86'), .15)
+# 遠くのビル
+x = 0
+while x < N:
+    w, h = random.choice((5, 6, 7, 9)), random.randint(7, 25) if x < 26 or x > 94 else random.randint(4, 10)
+    rect(x, HZ - h, w, h, hx('120930'))
+    rect(x, HZ - h, w, 1, hx('43208a'))
+    for wy in range(HZ - h + 3, HZ - 1, 3):
+        for wx in range(x + 1, x + w - 1, 2):
+            if random.random() < .42:
+                dot(wx, wy, random.choice((CYAN, MAG, YEL)) * .85, .35)
+    x += w + random.choice((0, 0, 1))
+for _ in range(26):
+    dot(random.randrange(N), random.randrange(58), random.choice((CYANL, MAGL, hx('9a86ff'))) * .7)
+
+GX, GY, GR = 64, 58, 40
+RA, RB, TILT = 61, 16, math.radians(-19)
 
 
 def ring(front):
-    """地球をまわる輪。奥の半分は地球より先に、手前の半分はあとに描く"""
     for y in range(N):
         for x in range(N):
-            dx, dy = x + .5 - GX, y + .5 - RY
-            u = dx * math.cos(TILT) + dy * math.sin(TILT)
-            v = -dx * math.sin(TILT) + dy * math.cos(TILT)
+            dx, dy = x + .5 - GX, y + .5 - GY - 3
+            u, v = dx * math.cos(TILT) + dy * math.sin(TILT), -dx * math.sin(TILT) + dy * math.cos(TILT)
             if (v > 0) != front:
                 continue
             r = math.hypot(u / RA, v / RB)
-            i = math.hypot(u / (RA - 9), v / (RB - 5.5))
-            if r <= 1 and i >= 1:
-                edge = math.hypot(u / (RA - 1.6), v / (RB - 1.4)) > 1
-                mid = abs(math.hypot(u / (RA - 4.6), v / (RB - 3)) - 1) < .035
-                dot(x, y, 'yelD' if edge else 'yelL' if mid else 'yel')
+            if r <= 1 and math.hypot(u / (RA - 7), v / (RB - 4.6)) >= 1:
+                a = math.degrees(math.atan2(v / RB, u / RA)) % 360
+                core = abs(math.hypot(u / (RA - 3.4), v / (RB - 2.3)) - 1) < .04
+                gap = int(a / 6) % 10 == 0
+                dot(x, y, MAGD if gap else MAGL if core else MAG, .15 if gap else .75)
 
 
-# ---- 下の回路と、歩く足
-trace([(41, 86), (41, 99), (33, 107), (33, 111)], 'pink')
-trace([(33, 84), (33, 93), (22, 104)], 'grn')
-trace([(87, 86), (87, 99), (95, 107), (95, 111)], 'cyan')
-trace([(95, 84), (95, 93), (106, 104)], 'pur')
-
-BOOT = ['..kkkkkkk....', '..kpPPPPk....', '..kpPPPPk....', '..kwwwwwk....', '..kPPPPPkkk..', '..kpPPPPPPPkk', '..kPPPPPPPPPk',
-        '..kDDDDDDDDDk', '..kwwwwwwwwwk', '..kkkkkkkkkkk']
-key = dict(k='ink', P='pink', p='pinkL', D='pinkD', w='white')
-for lx, ly in ((51, 93), (68, 93)):
-    rect(lx, 88, 5, ly + 10 - 88, 'ink')
-    rect(lx + 1, 88, 3, ly + 10 - 88, 'seaD')
-art(47, 102, BOOT, key)
-art(64, 99, BOOT, key)  # 右足は一歩前なので少し高い
-
+# ---- 下へ伸びる回路
+trace([(40, 90), (40, 100), (31, 109), (31, 117)], CYAN)
+trace([(52, 94), (52, 111)], MAG)
+trace([(64, 96), (64, 118)], YEL)
+trace([(76, 94), (76, 111)], MAG)
+trace([(88, 90), (88, 100), (97, 109), (97, 117)], CYAN)
 ring(False)
 
-# ---- 地球
+# ---- ホログラムの地球
 land = open(os.path.join(ROOT, 'tools', 'icon-land.txt')).read().split('\n')
 at = lambda x, y: land[y][x] if 0 <= y < len(land) and 0 <= x < len(land[y]) else ' '
-for y in range(-3, 76):
-    for x in range(-3, 76):
-        d = math.hypot(x + .5 - 36, y + .5 - 36)
-        if d > GR + 2.2:
+isl = lambda x, y: at(x, y) in '#ji'
+la0, lo0 = math.radians(16), 122
+
+
+def geo(x, y):
+    a, b = (x + .5 - 40) / 40, -(y + .5 - 40) / 40
+    c = math.sqrt(max(0, 1 - a * a - b * b))
+    la = math.asin(max(-1, min(1, b * math.cos(la0) + c * math.sin(la0))))
+    return math.degrees(la), lo0 + math.degrees(math.atan2(a, c * math.cos(la0) - b * math.sin(la0)))
+
+
+for y in range(-3, 84):
+    # ところどころ横にずれた、映像の乱れ
+    sh = {17: 4, 18: 4, 19: 4, 47: -5, 48: -5, 61: 3, 62: 3}.get(y, 0)
+    for x in range(-3, 84):
+        d = math.hypot(x + .5 - 40, y + .5 - 40)
+        X, Y = GX - 40 + x + sh, GY - 40 + y
+        if d > 42.2:
             continue
-        X, Y = GX - 36 + x, GY - 36 + y
-        if d > GR:
-            dot(X, Y, 'ink')
+        side = (x - 40) / 40
+        if d > 39.6:
+            c = CYAN * (1 - max(0, side)) + MAG * max(0, side) if side > -.1 else CYAN
+            dot(X, Y, c, .8)
             continue
-        lit = math.hypot(x - 24, y - 22)
+        la, lo = geo(x, y)
+        lb, _ = geo(x, y + 1)
+        _, lr = geo(x + 1, y)
+        grid = math.floor(la / 20) != math.floor(lb / 20) or math.floor(lo / 20) != math.floor(lr / 20)
         t = at(x, y)
-        if t in '#j':
-            c = 'grnD' if lit > 40 else 'grn'
-            if t == '#' and at(x, y - 1) == '.' and lit < 40:
-                c = 'grnL'
+        if t in '#ji' and t != ' ':
+            edge = not all(isl(x + i, y + j) or at(x + i, y + j) == ' ' for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))
             if t == 'j':
-                c = 'yelL'
-        elif t == 'i':
-            c = 'ice'
+                c, gl = MAG, 1.0
+            elif edge:
+                c, gl = CYANL if x < 44 else CYAN, .5
+            else:
+                c, gl = (hx('12a3d6') if y % 2 else hx('0c7fb8')), .12
+                if random.random() < .075:
+                    c, gl = YEL, .8
+            dot(X, Y, c, gl)
         else:
-            c = 'seaD' if lit > 40 else 'seaL' if 17 < d < 34 and lit < 13 else 'sea'
-            if at(x, y - 1) in '#j' and lit <= 40:
-                c = 'seaD'
-        dot(X, Y, c)
-
-# ---- 顔(太平洋の上)
-for ex in (69, 85):
-    art(ex, 47, ['.kkk.', 'kkkkk', 'kwwkk', 'kwwkk', 'kkkkk', 'kkkkk', '.kkk.'], dict(k='ink', w='white'))
-art(76, 54, ['k.....k', 'kk...kk', '.kkkkk.', '..kkk..'], dict(k='ink'))
-rect(64, 55, 4, 2, 'pinkL')
-rect(91, 55, 4, 2, 'pinkL')
-
+            dot(X, Y, hx('17508c') if grid else hx('081a40') if d < 33 else hx('0a1230'), .1 if grid else 0)
 ring(True)
 
-# ---- 日本に立つ地図のピン
-PIN = ['....kkkkkk....', '..kkPPPPPPkk..', '.kPpppPPPPPPk.', '.kPppPwwPPPPk.', 'kPppPwwwwPPPDk', 'kPPPwwwwwwPPDk', 'kPPPwwwwwwPPDk',
-       'kPPPPwwwwPPPDk', '.kPPPPwwPPPDk.', '.kPPPPPPPPDDk.', '..kPPPPPPDDk..', '...kPPPPDDk...', '....kPPDDk....', '.....kPDk.....', '.....kPDk.....', '......kk......']
-JX, JY = 54, 43
-art(JX - 7, JY - 15, PIN, key)
+# ---- 日本から立ちのぼる光の柱と、照準
+jp = [(i, j) for j, r in enumerate(land) for i, ch in enumerate(r) if ch == 'j']
+jx, jy = GX - 40 + round(sum(p[0] for p in jp) / len(jp)), GY - 40 + round(sum(p[1] for p in jp) / len(jp))
+for y in range(6, jy - 1):
+    dot(jx, y, MAGL, 1)
+    if y > 13:
+        dot(jx + 1, y, MAG, .8)
+rect(jx - 2, 5, 6, 2, MAG, 1)
+rect(jx - 1, 3, 4, 6, MAG, 1)
+rect(jx, 4, 2, 4, MAGL, 1)
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        for i in range(4):
+            dot(jx + sx * 8, jy + sy * (8 - i), YEL, .7)
+            dot(jx + sx * (8 - i), jy + sy * 8, YEL, .7)
+# ---- 四隅のかぎ括弧
+for sx, ex in ((6, 1), (121, -1)):
+    for i in range(11):
+        dot(sx + ex * i, 6, CYAN, .5)
+        dot(sx, 6 + i, CYAN, .5)
 
-# ---- まわりの小物
-ball(16, 30, 9, 'pink')
-ball(29, 13, 4.5, 'cyan')
-ball(107, 22, 7, 'yel')
-ball(119, 38, 4, 'pur')
-ball(14, 97, 6.5, 'cyan')
-ball(113, 88, 8, 'grn')
-ball(8, 48, 3, 'yel')
-ball(92, 9, 3, 'grn')
-HEART = ['.PP.PP.', 'PpPPPPP', 'PPPPPPP', '.PPPPP.', '..PPP..', '...P...']
-art(5, 59, HEART, key)
-art(111, 71, HEART, key)
-STAR = ['...y...', '...y...', '..yYy..', 'yyYYYyy', '..yYy..', '...y...', '...y...']
-art(60, 4, STAR, dict(y='yel', Y='yelL'))
-art(115, 113, STAR, dict(y='yel', Y='yelL'))
-art(8, 114, ['.c.', 'ccc', '.c.'], dict(c='cyan'))
+# ---- にじみを重ねて仕上げる(段階を粗くしてドット絵らしさを残す)
+blur = lambda r: np.asarray(Image.fromarray(np.clip(light, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r)), float)
+glow = np.round((blur(1.3) * .55 + blur(5) * .75) / 12) * 12
+img = Image.fromarray(np.clip(solid + glow * (1 - solid / 255 * .75), 0, 255).astype('uint8'))
 
 # ---- 書き出し
 big = img.resize((1024, 1024), Image.NEAREST)
@@ -162,9 +174,9 @@ save = lambda im, n: im.save(os.path.join(ROOT, 'icons', n), optimize=True)
 save(img.resize((512, 512), Image.NEAREST), 'icon-512.png')
 save(big.resize((192, 192), Image.BOX), 'icon-192.png')
 save(big.resize((180, 180), Image.BOX), 'icon-180.png')
-# 丸く切り抜かれても欠けないように、まわりに余白をとった版
-m = Image.new('RGB', (512, 512), C['bg'])
-m.paste(img.resize((384, 384), Image.NEAREST), (64, 64))
-save(m, 'icon-maskable-512.png')
-# ブラウザのタブ用は、地球と輪だけに寄せる
-save(img.crop((12, 14, 116, 118)).resize((832, 832), Image.NEAREST).resize((64, 64), Image.BOX), 'favicon-64.png')
+# 丸く切り抜かれても欠けないように、少し縮めて、端の色を外へ延ばした版
+a = np.asarray(img)
+wide = np.pad(a, ((14, 14), (14, 14), (0, 0)), mode='edge')
+save(Image.fromarray(wide).resize((512, 512), Image.LANCZOS), 'icon-maskable-512.png')
+# ブラウザのタブ用は、地球に寄せる
+save(img.crop((10, 4, 118, 112)).resize((64, 64), Image.LANCZOS), 'favicon-64.png')
