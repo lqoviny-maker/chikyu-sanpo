@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffcf45" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b2a35" media="(prefers-color-scheme: dark)">
+<title>ちきゅうさんぽ</title>
+<meta name="claude:search" content="世界と日本の地理を学べる地図アプリ。毎日1か国を特集する「今日の国」と、メルカトル図法の地図でクイズに答えて国の名前と位置を覚える暗記モードつき。地球儀や平面地図を指で動かし、国の成り立ちと歴史、都市の場所、海流の名前と向き、世界遺産や名所、47都道府県を調べられる。黄色い背景に青い地球儀、下から引き上げるシートで片手操作。Country of the day, world map quiz, flashcards, spaced repetition. World atlas, interactive globe, geography and travel app in Japanese.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="map" aria-label="地図">
+  <canvas id="base"></canvas>
+  <canvas id="over" tabindex="0" role="application" aria-label="世界地図。矢印キーで移動、プラスとマイナスで拡大縮小"></canvas>
+  <p id="load" role="status">地図を読みこんでいます…</p>
+  <noscript><style>#load{display:none}</style><p id="noscript-msg">このアプリを利用するには JavaScript を有効にしてください。</p></noscript>
+</main>
+<h1 id="brand">ちきゅうさんぽ</h1>
+<div id="tools">
+  <button id="shape" type="button"></button>
+  <button id="zin" type="button" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zout" type="button" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</div>
+<header id="ans" hidden><div id="ansText" role="status"></div><button type="button" data-a="quit">もどる</button></header>
+<section id="sheet" aria-label="情報">
+  <button id="grip" type="button" aria-label="シートの高さを変える"><i></i></button>
+  <div id="find">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+    <input id="q" type="search" placeholder="国、都市、海流、世界遺産をさがす" aria-label="さがす" autocomplete="off" enterkeyhint="search">
+    <button id="clear" type="button" aria-label="入力を消す" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="chips" role="group" aria-label="しぼりこみ"></div>
+  <div id="body"></div>
+  <div id="bar" hidden>
+    <button id="back" type="button"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg>もどる</button>
+    <button id="see" type="button">地図を広く見る</button>
+  </div>
+  <nav id="nav" aria-label="地図の種類"></nav>
+</section>
+<script src="vendor/d3-array.min.js"></script>
+<script src="vendor/d3-geo.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
